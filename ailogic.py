@@ -80,6 +80,9 @@ class Network:
         self.neuronlayers = neuronlayers
         self.synapselayers = synapselayers
         
+    def __call__(self, data):
+        return self.evaluateInput(data)
+        
     def evaluateInput(self, data):
         for i in range(len(data)):
             self.neuronlayers[0][i].receive(data[i])
@@ -90,3 +93,24 @@ class Network:
             for j in self.neuronlayers[i+1]:
                 j.evaluate()
         return [i.send() for i in self.neuronlayers[-1]]
+        
+    def cost(self, trainingdata, detail=False):
+        actual = [self(i[0]) for i in trainingdata]
+        expected = [i[1] for i in trainingdata]
+        costs = [tuple((i-j)**2 for i,j in zip(out,exp)) for out,exp in zip(actual, expected)]
+        return costs if detail else functools.reduce(lambda x,y: tuple(i+j for i,j in zip(x,y)), costs)
+        
+    def trainInput(self, data, target, rate=0.01):
+        output = self(data)
+        for layer in reversed(self.neuronlayers):
+            for address,neuron in enumerate(layer):
+                if len(neuron.outsynapses) == 0: #output layer
+                    neuron.delta = 2*(neuron.value - target[address]) * neuron.squishprime(neuron.value)
+                else:
+                    neuron.delta = sum([i.weight * i.dendrite.delta for i in neuron.outsynapses]) * neuron.squishprime(neuron.value)
+        for layer in self.synapselayers:
+            for synapse in layer:
+                synapse.weight -= synapse.axon.value * synapse.dendrite.delta * rate
+        for layer in self.neuronlayers:
+            for neuron in layer:
+                neuron.bias += neuron.delta * rate
