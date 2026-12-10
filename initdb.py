@@ -63,7 +63,8 @@ def initTables(includemetadata, conn=None):
 def initMetadata(conn):
     commands = [
         "INSERT INTO GameStatuses (Description, WhiteHalfPoints, BlackHalfPoints) VALUES ('In Progress', 0, 0)",
-        "INSERT INTO GameSubstatuses (Description, Superstatus) VALUES ('In Progress', %s)",
+        "INSERT INTO GameSubstatuses (Description, Superstatus) VALUES ('Move', %s)",
+        "INSERT INTO GameSubstatuses (Description, Superstatus) VALUES ('Promote', %s)",
         "INSERT INTO GameStatuses (Description, WhiteHalfPoints, BlackHalfPoints) VALUES ('White win', 2, 0)",
         "INSERT INTO GameSubstatuses (Description, Superstatus) VALUES ('Checkmate', %s)",
         "INSERT INTO GameSubstatuses (Description, Superstatus) VALUES ('Resign', %s)",

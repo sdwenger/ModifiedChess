@@ -468,7 +468,7 @@ def terminalStatus(position, whiteid, blackid):
             break
     else:
         return INSUFFICIENT
-    return NORMAL
+    return NORMAL if promoteSquare(position) == None else PROMOTE
     
 def checkAutoAccept(position, offerrecipientid, whiteid, blackid):
     allsquares = position[:64]
@@ -496,8 +496,10 @@ def unwrapStatus(status, whiteIsMostRecent):
         return "Draw","50 Move"
     elif status==CLAIMFAULTLOSS:
         return ("Black win" if whiteIsMostRecent else "White win"),"Penalty"
+    elif status==PROMOTE:
+        return "In Progress","Promotion"
     else:
-        return "In Progress","In Progress"
+        return "In Progress","Move"
         
 #if newposition is None, evaluate with current position being PosAfter on the most recent move
 #otherwise, evalue with newposition being the latest in the game (with most recent PosAfter being newposition's predecessor)
