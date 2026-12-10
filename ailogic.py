@@ -24,21 +24,30 @@ class Neuron:
         self.layer, self.address = layer,address
         
     def evaluate(self):
-        self.value = self.squish(sum(self.inqueue)+self.bias)
+        self.value = sum(self.inqueue)-self.bias
+        self.inqueue = []
         
     def squish(self, number):
         if len(self.insynapses) == 0:
             return number
         elif len(self.outsynapses) == 0:
-            return math.tanh(number)
+            return number
         else:
-            return max(0,number)
+            return max(0.01*number,number)
+    
+    def squishprime(self, number):
+        if len(self.insynapses) == 0:
+            return 1
+        elif len(self.outsynapses) == 0:
+            return 1
+        else:
+            return 1 if number >= 0 else 0.01
     
     def receive(self, value):
         self.inqueue.append(value)
         
     def send(self):
-        return self.value
+        return self.squish(self.value)
         
 class Synapse:
     def __init__(self, axon, dendrite, weight):
