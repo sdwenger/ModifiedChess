@@ -617,6 +617,13 @@ def checkStatus(position, checkTerminalConditions=True, lookForDoubleCheck=True)
     else:
         return STALEMATE
 
+def allValidMoves(position):
+    turn = position[69]
+    pieceturn = (lambda x: x.isupper()) if turn=='W' else (lambda x: x.islower())
+    turnsquares = [indexToSquareName(i) for i in range(64) if pieceturn(position[i])]
+    moves = sum([[(i,j) for j in sum(pieceValidMoves(position, i),[])] for i in turnsquares],[])
+    return moves
+
 def isEnemy(target, attacker):
     if type(target) == bool:
         target = 'A' if target else 'a'
