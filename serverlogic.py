@@ -185,9 +185,12 @@ def mainloop(connHandler=None, loopHandler=None):
         loopHandler()
 
 def closeServer():
-    global serverThread
-    [i.close() for i in allconnections]
+    global serverThread, acceptConnections
     serverThread.kill()
+    [i.close() for i in allconnections]
+    acceptConnections = False
+    print("Close successful")
+    print(threading.enumerate())
     
 def main(connHandler=None, loopHandler=None):
     mainloop(connHandler, loopHandler)
