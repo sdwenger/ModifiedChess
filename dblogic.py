@@ -2,24 +2,25 @@ import sqlite3
 import os
 import hashlib
 import itertools
+import threading
 
 baseInsertQuery = "INSERT INTO %s (%s) VALUES (%s)"
 baseUpdateQuery = "UPDATE %s SET %s WHERE %s"
 baseSelectQuery = "SELECT %s FROM %s WHERE %s"
 
-conn = None
+connections = {}
 autoCommit = False
 
 def connect():
-    global conn
-    if conn == None:
-        conn = sqlite3.connect("chessdata.db")
-    return conn
+    curthread = threading.get_ident()
+    if curthread not in connections:
+        connections[curthread] = sqlite3.connect("chessdata.db")
+    return connections[curthread]
 
 def closeConnection():
-    global conn
-    conn.close()
-    conn = None
+    curthread = threading.get_ident()
+    connections[curthread].close()
+    del connections[curthread]
 
 def byteAdd(arr1, arr2):
     res = []
