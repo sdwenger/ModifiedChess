@@ -91,23 +91,25 @@ def move(position, initial, final, allInformation=True):
             if step >= 2:
                 validlong = False
                 if yi in (1,8):
-                    cols = [i for i in (xi-1,xi+1) if i in range(1,9)]
+                    cols = [i for i in (xi-1,xi+1) if i in indeces]
                     candidates = [xyToIndex(i,longrow) for i in cols]
                     pawnindeces = [i for i in candidates if (position[i].lower()=='p' and isEnemy(mover, position[i]))]
-                    testenpassant = data[:]
-                    testenpassant[68] = chr(xi+64)
-                    testenpassant[69] = 'B' if turn=='W' else 'W'
-                    validlong = any(enpassantischecksafe(''.join(testenpassant), indexToSquareName(i), xyToSquareName(xi,longrow), xyToSquareName(xf,yf)) for i in pawnindeces)
-                    enpassant = chr(xi+64)
+                    if len(pawnindeces) > 0:
+                        testenpassant = data[:]
+                        testenpassant[68] = chr(xi+64)
+                        testenpassant[69] = 'B' if turn=='W' else 'W'
+                        validlong = any(enpassantischecksafe(''.join(testenpassant), indexToSquareName(i), xyToSquareName(xi,longrow), xyToSquareName(xf,yf)) for i in pawnindeces)
+                        enpassant = chr(xi+64)
                 if not validlong:
                     cols = [i for i in (xi-1,xi+1) if i in range(1,9)]
                     candidates = [xyToIndex(i,shortrow) for i in cols]
                     pawnindeces = [i for i in candidates if (position[i].lower()=='p' and isEnemy(mover, position[i]))]
-                    testenpassant = data[:]
-                    testenpassant[68] = chr(xi+96)
-                    testenpassant[69] = 'B' if turn=='W' else 'W'
-                    validshort = any(enpassantischecksafe(''.join(testenpassant), indexToSquareName(i), xyToSquareName(xi,shortrow), xyToSquareName(xf,yf)) for i in pawnindeces)
-                    enpassant = chr(xi+96)
+                    if len(pawnindeces) > 0:
+                        testenpassant = data[:]
+                        testenpassant[68] = chr(xi+96)
+                        testenpassant[69] = 'B' if turn=='W' else 'W'
+                        validshort = any(enpassantischecksafe(''.join(testenpassant), indexToSquareName(i), xyToSquareName(xi,shortrow), xyToSquareName(xf,yf)) for i in pawnindeces)
+                        enpassant = chr(xi+96)
     #end- calculating if OPPONENT will have en passant available
     data[68] = enpassant
     if not isPromotion:
@@ -263,6 +265,8 @@ def isValidMove(position, initial, final, knownSafe=False):
             return False #forward motion to occupied square
         if dx != 0 and receiver == '-': #diagonal motion to empty square; valid only if en passant
             enpassantcolumn = position[68]
+            if enpassantcolumn == '-':
+                return False #no en passant available
             numcolumn = ord(enpassantcolumn.lower())-96
             if xf != numcolumn:
                 return False #wrong column for en passant
@@ -310,8 +314,6 @@ def pieceValidMoves(position, square, ignoreOutOfTurn=False):
         if (turn=="W") != (piece.isupper()):
             return None #out of turn piece
     piecetype = piece.lower()
-    threats = checkStatus(position, False)
-    check = threats if (type(threats) == int) else NORMAL if len(threats)==0 else CHECK if len(threats)==1 else DOUBLECHECK
     if piecetype == 'k':
         prechecksquares = getnormalkingmoves(position, turn=="W", x, y)
         safesquares = []
@@ -333,6 +335,8 @@ def pieceValidMoves(position, square, ignoreOutOfTurn=False):
                 castletargets.append(xyToSquareName(7, castlerow))
         return [safesquares, castletargets]
     else:
+        threats = checkStatus(position, False)
+        check = DOUBLECHECK if len(threats)==2 else CHECK if len(threats)==1 else NORMAL
         ((pxta, pyta), pindistance) = pinStatus(position, x,y, piece) #pxta is for "pin x-direction threat arrow"
         allyKing = 'K' if piece.isupper() else 'k'
         kingindex = position.index(allyKing)
@@ -357,14 +361,12 @@ def pieceValidMoves(position, square, ignoreOutOfTurn=False):
             enpassantlong = enpassant.isupper()
             enpassantcolumn = (ord(enpassant.lower())-96)
             if math.fabs(enpassantcolumn-x) == 1:
-                shortrow = 5 if turn == 'W' else 4
-                longrow = 6 if turn == 'W' else 3
-                direc = 1 if turn == 'W' else -1
+                shortrow, longrow, direction = (5, 6, 1) if turn == 'W' else (4, 3, -1)
                 validenpassant = (y==shortrow) or (enpassantlong and y==longrow)
                 longindex = xyToIndex(enpassantcolumn, longrow)
                 index = longindex if position[longindex] != '-' else xyToIndex(enpassantcolumn, shortrow)
                 target = indexToSquareName(index)
-                dest = xyToSquareName(enpassantcolumn, y+direc)
+                dest = xyToSquareName(enpassantcolumn, y+direction)
                 if validenpassant and enpassantischecksafe(position, square, dest, target):
                     prelim[1].append(dest)
         return prelim
@@ -387,7 +389,7 @@ def validMovesNotKingCheckNoPin(position, square, kingsquare, threatsquare):
         ystep = (kingy-threaty)//distance
         xvals = [kingx]*distance if xstep==0 else [i for i in range(threatx, kingx, xstep)] #threatx first neatly includes capturing the threat while excluding landing on the king
         yvals = [kingy]*distance if ystep==0 else [i for i in range(threaty, kingy, ystep)]
-        targetxys = list(itertools.zip_longest(xvals, yvals))
+        targetxys = list(zip(xvals, yvals))
     targets = [xyToSquareName(i,j) for i,j in targetxys]
     valids = [i for i in targets if isValidMove(position, square, i, True)]
     return [valids, []]
@@ -739,7 +741,7 @@ def getqueenmoves(position, iswhite, x,y):
 
 def getnormalkingmoves(position,iswhite,x,y):
     alltargets = [(x+i,y+j) for i,j in directions]
-    validtargets = [i for i in alltargets if min(i)>=1 and max(i)<=8]
+    validtargets = [i for i in alltargets if indeces.issuperset(set(i))]
     #squares = [xyToSquareName(x,y) for x,y in validtargets] #no limitations for friendly pieces- swapping is allowed
     return validtargets
 
