@@ -1,4 +1,18 @@
-import math
+import math, itertools, functools
+
+class Activation:
+    def __init__(self, fx, dydx):
+        self.fx = fx
+        self.dydx = dydx
+    def __call__(self, *param):
+        self.fx(*param)
+        
+ACTIVATIONS = {
+    "ReLU":Activation(lambda x: max(0,x), lambda x: 1 if x>=0 else 0),
+    "Leaky ReLU":Activation(lambda x: max(0.01*x,x), lambda x: 1 if x>=0 else 0.01),
+    "Identity":Activation(lambda x:x, lambda x:1),
+    "TanH":Activation(lambda x: math.tanh(x), lambda x: math.cosh(x)**-2
+}
 
 class Neuron:
     def __init__(self, bias, layer, address):
