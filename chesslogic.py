@@ -2,8 +2,21 @@ import math
 import itertools
 import dblogic
 
-NORMAL, CHECK, DOUBLECHECK, STALEMATE, CHECKMATE, INSUFFICIENT, AUTOACCEPT, CLAIM3X, CLAIM50, CLAIMFAULTLOSS = range(10)
-indeces = set(range(1,9))
+STARTPOSITION = "RNBQKBNRPPPPPPPP--------------------------------pppppppprnbqkbnr++++-W"
+'''
+A position string is 70 characters long
+The first 64 (0-63) characters are occupants of each square. In order: a1, b1, ... h1, a2, ... h8.
+A piece is represented by the following: p=pawn, r=rook, n=knight, b=bishop, q=queen, k=king. Capital letters are white, lowercase black. A dash represents an empty square
+The next 4 (64-67) characters are castling rights. + if the castle right is still there, - otherwise.
+They are, in order of which character represents them: white's kingside, white's queenside, black's kingside, black's queenside
+The next character (68) represents an available en passant capture
+It's the letter of the file (a-h) that en passant is available on, or - if there's none
+If capitalized, that means the long en passant on rank 2 or 7 is also available
+The final character (69) is the turn. (W)hite or (B)lack
+'''
+
+NORMAL, PROMOTE, CHECK, DOUBLECHECK, STALEMATE, CHECKMATE, INSUFFICIENT, AUTOACCEPT, CLAIM3X, CLAIM50, CLAIMFAULTLOSS = range(11)
+indeces = set([1,2,3,4,5,6,7,8]) #for ignoring attempts to select squares past the edge of the board
 directions = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
 knightMoves = [(-2, -1), (-2, 1), (2, -1), (2, 1), (-1, -2), (1, -2), (-1, 2), (1, 2)]
 
@@ -65,9 +78,11 @@ def move(position, initial, final, allInformation=True):
     xi,yi = indexToXY(initialIndex)
     xf,yf = indexToXY(finalIndex)
     if mover.lower() == 'k' and captured.lower() == 'p' and captured.isupper() == mover.isupper() and yi==promotionrow:
+        #king swapped with a pawn in a way to trigger a promotion
         isPromotion = True
     elif mover.lower() == 'p':
         if yf == promotionrow:
+            #pawn got to promotion row under its own power
             isPromotion = True
         else:
             shortrow = 4 if mover.isupper() else 5
@@ -102,6 +117,11 @@ def move(position, initial, final, allInformation=True):
     else:
         return ''.join(data)
 
+'''
+position: the current position
+--
+returns: the square that there's a pawn awaiting promotion on, or None
+'''
 def promoteSquare(position):
     if position[69] == 'W':
         for i in range(56, 64):
@@ -139,8 +159,8 @@ def annotateMove(oldposition, newposition, sqfrom, sqto, piece, captured, promot
             ann_piecetype = piecetype
             fromindex = squareNameToIndex(sqfrom)
             fromxy = squareNameToXY(sqfrom)
+            #Iso XYs are pieces of the same type and color that could hypothetically move to the same square
             isoxys = tuple(indexToXY(i) for i in range(64) if i!=fromindex and piece==oldposition[i] and isValidMove(oldposition, indexToSquareName(i), sqto))
-            print(isoxys)
             if len(isoxys) == 0:
                 ann_initial = ''
             else:
@@ -172,6 +192,7 @@ def annotateMove(oldposition, newposition, sqfrom, sqto, piece, captured, promot
         ann_check = ''
     return ann_piecetype + ann_initial + ann_capture + ann_final + ann_promote + ann_check
 
+#simulate a hypothetical en passant, then find out if it would result in the king being in check
 def enpassantischecksafe(position, initial, final, captured):
     data = list(position)
     indexi = squareNameToIndex(initial)
@@ -183,6 +204,14 @@ def enpassantischecksafe(position, initial, final, captured):
     data[indexf] = mover
     return len(checkStatus(''.join(data), False)) == 0
 
+'''
+position: the board position string
+initial: the square of the piece to move
+final: the piece's destination
+knownSafe: if true, don't verify if it leaves the king in check; otherwise, do
+--
+returns: True if move is valid, False otherwise
+'''
 def isValidMove(position, initial, final, knownSafe=False):
     if initial == final:
         return False #non-move
@@ -194,7 +223,7 @@ def isValidMove(position, initial, final, knownSafe=False):
     mover = position[xyToIndex(xi,yi)]
     turn = position[69]
     if mover == '-':
-        return False #blank start
+        return False #no piece moving
     if mover.isupper() != (turn=='W'):
         return False #out of turn move
     movetype = mover.lower()
@@ -225,14 +254,14 @@ def isValidMove(position, initial, final, knownSafe=False):
         return False #rook moving diagonal, or bishop orthogonal
     if movetype == 'p':
         if math.fabs(dx) >= 2 or dy == 0:
-            return False #invalid lateral motion
+            return False #lateral more than one square or strictly lateral
         if (dy >= 0) != (turn == 'W'):
             return False #backward motion
         if math.fabs(dy) >= 2 and ( dx != 0 or ((yf <= 4) != (turn == 'W'))  ):
-            return False #multistep non-forward or ahead of midline
+            return False #multistep that isn't strictly forward or lands ahead of the midline
         if dx == 0 and receiver != '-':
             return False #forward motion to occupied square
-        if dx != 0 and receiver == '-': #diagonal motion to empty square; may be valid if en passant
+        if dx != 0 and receiver == '-': #diagonal motion to empty square; valid only if en passant
             enpassantcolumn = position[68]
             numcolumn = ord(enpassantcolumn.lower())-96
             if xf != numcolumn:
@@ -244,7 +273,6 @@ def isValidMove(position, initial, final, knownSafe=False):
                 longrow = 6 if turn == 'W' else 3
                 if longrow != yi:
                     return False #not an attempted en passant
-    #at this point, the following has been ruled out
     xstep, ystep = (i//distance for i in (dx,dy))
     for i in range(1, distance):
         xmid, ymid = (xi+xstep*i, yi+ystep*i)
@@ -260,6 +288,15 @@ def isValidMove(position, initial, final, knownSafe=False):
     testdata[indexi] = captured if isAlly(mover, captured) else '-'
     return len(checkStatus(''.join(testdata), False)) == 0
 
+'''
+position: the position string
+square: the square of the piece being assessed
+ignoreOutOfTurn: if true, ignore the turn flag; otherwise, return None if the piece doesn't belong to the active player
+--
+return: list of two lists, each is a list of squares
+[0]: normal move targets
+[1]: special move targets (castle, en passant, promotion)
+'''
 def pieceValidMoves(position, square, ignoreOutOfTurn=False):
     turn = position[-1]
     x,y = squareNameToXY(square)
@@ -279,6 +316,7 @@ def pieceValidMoves(position, square, ignoreOutOfTurn=False):
         prechecksquares = getnormalkingmoves(position, turn=="W", x, y)
         safesquares = []
         for xf,yf in prechecksquares:
+            #calculate the hypothetical after state, then find out if the king is in check there
             data = list(position)
             findex = xyToIndex(xf,yf)
             target = data[findex]
@@ -300,8 +338,10 @@ def pieceValidMoves(position, square, ignoreOutOfTurn=False):
         kingindex = position.index(allyKing)
         kingx,kingy = indexToXY(kingindex)
         if check == DOUBLECHECK:
+            #both threats can't be handled at once, so the only remedy is the king moving out of the way
             return [[],[]]
-        elif check == CHECK and pindistance != 0: #pinned pieces can't help with check
+        elif check == CHECK and pindistance != 0:
+            #if pinned, there's nothing it can do about the check threat that doesn't reveal a new threat
             return [[],[]]
         elif check == CHECK and pindistance == 0:
             attacksquare = threats[0]
@@ -342,6 +382,7 @@ def validMovesNotKingCheckNoPin(position, square, kingsquare, threatsquare):
         targetxys = [threatsquare] #knight threat; can only be suppressed by capture
     else:
         distance = int(max(deltas))
+        #xstep and ystep are from the threat to the king
         xstep = (kingx-threatx)//distance
         ystep = (kingy-threaty)//distance
         xvals = [kingx]*distance if xstep==0 else [i for i in range(threatx, kingx, xstep)] #threatx first neatly includes capturing the threat while excluding landing on the king
@@ -355,6 +396,7 @@ def validMovesNotKingCheckNoPin(position, square, kingsquare, threatsquare):
 def validMovesNotKingNoCheckPin(position, square, piece, kingsquare, threatsquare, pindirection, pindistance):
     isWhite = piece.isupper()
     piecetype = piece.lower()
+    #short circuits aren't strictly necessary, but do optimize
     if piecetype == 'n':
         return [[],[]] #pinned knights cannot move
     if 0 in pindirection and piecetype == 'b':
@@ -364,11 +406,13 @@ def validMovesNotKingNoCheckPin(position, square, piece, kingsquare, threatsquar
     squarename = xyToSquareName(square[0], square[1])
     squaresInPin = getopendirection(position, isWhite, square[0], square[1], pindirection[0], pindirection[1]) + \
                     getopendirection(position, isWhite, square[0], square[1], -pindirection[0], -pindirection[1])
+    #for pawn, simply run the normal validity check now
     if piecetype == 'p':
         return [[i for i in squaresInPin if isValidMove(position, xyToSquareName(square[0], square[1]), i, True)],[]]
+    #if any of the above short circuits didn't go off, it's either a queen or an on-axis bishop or rook. In either case, any of the squares within the pin are allowed
     return [squaresInPin,[]]
 
-#valid moves normally- not pinned and no check
+#valid moves normally - not pinned and no check
 def validMovesNotKingNoCheckNoPin(position, piece, x,y):
     piecetype = piece.lower()
     if piecetype == 'p':
@@ -510,14 +554,17 @@ def checkDrawClaim(cursor, gameid, is3x, newposition=None):
     return False
     
 '''
-returns NORMAL, CHECK, STALEMATE, or CHECKMATE
-if checkTerminalConditions is False, only returns NORMAL or CHECK
-    checkTerminalConditions=False is used for validating that moves keep the king clear
+position: the position string for the position being evaulated
+checkTerminalConditions: if true, function checks for and can return STALEMATE or CHECKMATE 
+lookForDoubleCheck: if true, keep looking for threats after the first is found; otherwise, stop looking at the first one
+--
+returns a list of squares, STALEMATE, or CHECKMATE
+    list of squares is the one that attacks originate from
 '''
 def checkStatus(position, checkTerminalConditions=True, lookForDoubleCheck=True):
     turn = position[-1]
     target = "K" if turn=="W" else "k"
-    enemyPawnAttackDirection = 1 if turn=="W" else -1 #opposite what seems intuitive. This is because we're checking the king for enemy pawns- this means checking backwards
+    enemyPawnAttackDirection = 1 if turn=="W" else -1 #opposite what seems intuitive. This is because we're checking the king for enemy pawns - this means checking backwards
     index = position.index(target)
     kingx, kingy = indexToXY(index)
     attacks = []
@@ -527,8 +574,11 @@ def checkStatus(position, checkTerminalConditions=True, lookForDoubleCheck=True)
             knight = position[xyToIndex(knightx, knighty)]
             if isEnemy(target, knight) and knight.lower() == 'n':
                 attacks.append(xyToSquareName(knightx, knighty))
+                #impossible to have multiple knight checks at once, so no point continuing to look
+                break
     for i in directions:
-        if len(attacks) == 2: #no use in further checks after finding double check
+        if len(attacks) == 2:
+            #impossible to have 3 attacks at once, and wouldn't change anything beyond 2 anyway
             break
         if len(attacks) == 1 and not lookForDoubleCheck:
             break
@@ -546,7 +596,7 @@ def checkStatus(position, checkTerminalConditions=True, lookForDoubleCheck=True)
                 attacks.append(enemySquare)
     if not checkTerminalConditions:
         return attacks
-    #processing to determine checkmate/stalemate
+    #check if the active player has any valid moves - if not, checkmate or stalemate
     pieceturn = (lambda x: x.isupper()) if turn=='W' else (lambda x: x.islower())
     turnsquares = [indexToSquareName(i) for i in range(64) if pieceturn(position[i])]
     validMovesExist = True
